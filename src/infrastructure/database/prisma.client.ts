@@ -1,17 +1,22 @@
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../logger/logger';
 
-const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
-
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
+function createPrismaClient() {
+  return new PrismaClient({
     log: [
       { level: 'query', emit: 'event' },
       { level: 'error', emit: 'stdout' },
       { level: 'warn', emit: 'stdout' },
     ],
   });
+}
+
+type PrismaClientWithEvents = ReturnType<typeof createPrismaClient>;
+
+const globalForPrisma = globalThis as unknown as { prisma: PrismaClientWithEvents };
+
+export const prisma: PrismaClientWithEvents =
+  globalForPrisma.prisma ?? createPrismaClient();
 
 if (process.env.NODE_ENV === 'development') {
   prisma.$on('query', (e) => {
