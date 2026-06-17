@@ -1,0 +1,372 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── ENUMS ───────────────────────────
+
+enum AppointmentStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum Severity {
+  MILD
+  MODERATE
+  SEVERE
+}
+
+enum Frequency {
+  ONCE_DAILY
+  TWICE_DAILY
+  THRICE_DAILY
+  FOUR_TIMES_DAILY
+  AS_NEEDED
+  WEEKLY
+  MONTHLY
+}
+
+enum MedicineRoute {
+  ORAL
+  IV
+  IM
+  SC
+  TOPICAL
+  INHALATION
+  SUBLINGUAL
+  RECTAL
+  NASAL
+}
+
+enum FoodRelation {
+  BEFORE_FOOD
+  AFTER_FOOD
+  WITH_FOOD
+  NOT_APPLICABLE
+}
+
+enum Priority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  COMPLETE
+  OPEN
+}
+
+// ─────────────────────────── MASTER TABLES ───────────────────────────
+
+model VitalType {
+  id             String   @id @default(uuid())
+  name           String   @unique
+  defaultUnit    String?
+  normalRangeMin Decimal? @db.Decimal(10, 2)
+  normalRangeMax Decimal? @db.Decimal(10, 2)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  prescriptionVitals PrescriptionVital[]
+
+  @@index([name])
+  @@map("vital_types")
+}
+
+model SymptomMaster {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  category  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prescriptionSymptoms PrescriptionSymptom[]
+
+  @@index([name])
+  @@map("symptom_master")
+}
+
+model DiagnosisMaster {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  icd10Code String?
+  category  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prescriptionDiagnoses PrescriptionDiagnosis[]
+
+  @@index([name])
+  @@map("diagnosis_master")
+}
+
+model MedicineMaster {
+  id           String         @id @default(uuid())
+  name         String         @unique
+  genericName  String?
+  defaultUnit  String?
+  defaultRoute MedicineRoute?
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  prescriptionMedicines PrescriptionMedicine[]
+
+  @@index([name])
+  @@map("medicine_master")
+}
+
+model InjectionMaster {
+  id           String         @id @default(uuid())
+  name         String         @unique
+  defaultRoute MedicineRoute?
+  defaultUnit  String?
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  prescriptionInjections PrescriptionInjection[]
+
+  @@index([name])
+  @@map("injection_master")
+}
+
+model LabTestMaster {
+  id         String   @id @default(uuid())
+  name       String   @unique
+  category   String?
+  sampleType String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  prescriptionLabTests PrescriptionLabTest[]
+
+  @@index([name])
+  @@map("lab_test_master")
+}
+
+// ─────────────────────────── CORE ENTITIES ───────────────────────────
+
+model Patient {
+  id             String   @id @default(uuid())
+  name           String
+  age            Int
+  gender         Gender
+  mobile         String
+  medicalHistory String?
+  allergies      String?
+  isDeleted      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  appointments Appointment[]
+
+  @@index([name])
+  @@map("patients")
+}
+
+model Doctor {
+  id             String   @id @default(uuid())
+  name           String
+  specialization String?
+  registrationNo String?  @unique
+  isDeleted      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  appointments Appointment[]
+
+  @@map("doctors")
+}
+
+model Appointment {
+  id              String            @id @default(uuid())
+  patientId       String
+  doctorId        String
+  appointmentDate DateTime
+  status          AppointmentStatus @default(SCHEDULED)
+  notes           String?
+  isDeleted       Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  doctor       Doctor        @relation(fields: [doctorId], references: [id])
+  prescription Prescription?
+
+  @@index([status, appointmentDate(sort: Desc)])
+  @@index([patientId])
+  @@index([doctorId])
+  @@map("appointments")
+}
+
+// ─────────────────────────── PRESCRIPTION AGGREGATE ───────────────────────────
+
+model Prescription {
+  id            String   @id @default(uuid())
+  appointmentId String   @unique
+  isLocked      Boolean  @default(false)
+  advice        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  appointment Appointment           @relation(fields: [appointmentId], references: [id])
+  vitals      PrescriptionVital[]
+  symptoms    PrescriptionSymptom[]
+  diagnoses   PrescriptionDiagnosis[]
+  medicines   PrescriptionMedicine[]
+  injections  PrescriptionInjection[]
+  labTests    PrescriptionLabTest[]
+
+  @@map("prescriptions")
+}
+
+model PrescriptionVital {
+  id             String   @id @default(uuid())
+  prescriptionId String
+  vitalTypeId    String?
+  vitalName      String
+  value          String
+  unit           String?
+  notes          String?
+  recordedAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  vitalType    VitalType?   @relation(fields: [vitalTypeId], references: [id])
+
+  @@index([prescriptionId])
+  @@map("prescription_vitals")
+}
+
+model PrescriptionSymptom {
+  id             String    @id @default(uuid())
+  prescriptionId String
+  symptomId      String?
+  symptomName    String
+  duration       String?
+  severity       Severity?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  prescription Prescription   @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  symptom      SymptomMaster? @relation(fields: [symptomId], references: [id])
+
+  @@index([prescriptionId])
+  @@map("prescription_symptoms")
+}
+
+model PrescriptionDiagnosis {
+  id             String   @id @default(uuid())
+  prescriptionId String
+  diagnosisId    String?
+  diagnosisName  String
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  prescription Prescription     @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  diagnosis    DiagnosisMaster? @relation(fields: [diagnosisId], references: [id])
+
+  @@index([prescriptionId])
+  @@map("prescription_diagnoses")
+}
+
+model PrescriptionMedicine {
+  id             String        @id @default(uuid())
+  prescriptionId String
+  medicineId     String?
+  medicineName   String
+  dosage         String
+  frequency      Frequency
+  duration       String
+  route          MedicineRoute
+  foodRelation   FoodRelation
+  notes          String?
+  sortOrder      Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  prescription Prescription    @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicine     MedicineMaster? @relation(fields: [medicineId], references: [id])
+
+  @@index([prescriptionId])
+  @@map("prescription_medicines")
+}
+
+model PrescriptionInjection {
+  id             String        @id @default(uuid())
+  prescriptionId String
+  injectionId    String?
+  injectionName  String
+  dose           String
+  route          MedicineRoute
+  frequency      Frequency
+  notes          String?
+  sortOrder      Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  prescription Prescription     @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  injection    InjectionMaster? @relation(fields: [injectionId], references: [id])
+
+  @@index([prescriptionId])
+  @@map("prescription_injections")
+}
+
+model PrescriptionLabTest {
+  id             String   @id @default(uuid())
+  prescriptionId String
+  labTestId      String?
+  testName       String
+  priority       Priority
+  notes          String?
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  prescription Prescription   @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  labTest      LabTestMaster? @relation(fields: [labTestId], references: [id])
+
+  @@index([prescriptionId])
+  @@map("prescription_lab_tests")
+}
+
+// ─────────────────────────── AUDIT ───────────────────────────
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  tableName   String
+  recordId    String
+  action      AuditAction
+  oldData     Json?
+  newData     Json?
+  performedBy String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime    @default(now())
+
+  @@index([tableName, recordId])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
